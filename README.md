@@ -46,9 +46,10 @@ The repository provides:
 
    - `train_features.csv` / `test_features.csv` – Aggregated audio features.
    - `dastgah_classifier.joblib` – Serialized scikit-learn pipeline.
-   - `training_report.csv` – Precision/recall/F1 metrics per dastgāh.
-   - `confusion_matrix.csv` – Confusion matrix using dastgāh labels.
+   - `test_report.csv` – Precision/recall/F1 metrics per dastgāh on the evaluation split.
+   - `test_confusion_matrix.csv` – Confusion matrix using dastgāh labels for the evaluation split.
    - `training_summary.json` – Convenience file with the artifact locations.
+     - Includes the name of the evaluation split used to produce the metrics.
 
 ## Next steps
 

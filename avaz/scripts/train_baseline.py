@@ -43,7 +43,13 @@ def main() -> None:
     test_features.to_csv(test_features_path, index=False)
 
     training_config = TrainingConfig(output_dir=output_dir)
-    artifacts = train_classifier(train_features, training_config, perform_search=args.grid_search)
+    artifacts = train_classifier(
+        train_features,
+        training_config,
+        perform_search=args.grid_search,
+        evaluation_features=test_features,
+        evaluation_split_name="test",
+    )
 
     report_path = save_report(artifacts)
     confusion_path = save_confusion_matrix(artifacts)
@@ -54,6 +60,7 @@ def main() -> None:
         "model_path": str(artifacts.model_path),
         "report_path": str(report_path),
         "confusion_matrix_path": str(confusion_path),
+        "evaluation_split": artifacts.evaluation.split_name,
     }
 
     summary_path = output_dir / "training_summary.json"

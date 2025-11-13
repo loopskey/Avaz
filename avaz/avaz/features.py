@@ -55,8 +55,9 @@ def extract_features(path: str, config: FeatureConfig) -> Dict[str, float]:
         librosa.stft(waveform, hop_length=config.hop_length)
     )
     mel = librosa.feature.melspectrogram(
-        S=stft,
+        y=waveform,
         sr=config.sample_rate,
+        hop_length=config.hop_length,
         n_mels=config.n_mels,
         fmin=config.fmin,
         fmax=config.fmax,
@@ -67,8 +68,8 @@ def extract_features(path: str, config: FeatureConfig) -> Dict[str, float]:
         n_mfcc=config.n_mfcc,
     )
     chroma = librosa.feature.chroma_cqt(y=waveform, sr=config.sample_rate)
-    spectral_centroid = librosa.feature.spectral_centroid(S=stft)
-    spectral_bandwidth = librosa.feature.spectral_bandwidth(S=stft)
+    spectral_centroid = librosa.feature.spectral_centroid(S=stft, sr=config.sample_rate)
+    spectral_bandwidth = librosa.feature.spectral_bandwidth(S=stft, sr=config.sample_rate)
     rolloff = librosa.feature.spectral_rolloff(S=stft, sr=config.sample_rate)
     zero_cross = librosa.feature.zero_crossing_rate(waveform)
 

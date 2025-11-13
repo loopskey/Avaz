@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional
 
 import joblib
 import numpy as np
@@ -29,12 +29,20 @@ class TrainingConfig:
 
 
 @dataclass
-class TrainingArtifacts:
-    pipeline: Pipeline
+class EvaluationResults:
+    """Holds evaluation metrics for a single split."""
+
+    split_name: str
     report: Dict[str, Dict[str, float]]
     confusion: np.ndarray
     label_order: np.ndarray
+
+
+@dataclass
+class TrainingArtifacts:
+    pipeline: Pipeline
     model_path: Path
+    evaluation: EvaluationResults
 
 
 def build_pipeline() -> Pipeline:
@@ -47,15 +55,27 @@ def build_pipeline() -> Pipeline:
     return pipeline
 
 
+def _split_features(features: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
+    """Separate features and labels, validating the ``dastgah`` column exists."""
+
+    if "dastgah" not in features.columns:
+        raise KeyError("Expected a 'dastgah' column containing labels.")
+
+    X = features.drop(columns=["dastgah"])
+    y = features["dastgah"]
+    return X, y
+
+
 def train_classifier(
     features: pd.DataFrame,
     config: TrainingConfig,
     perform_search: bool = False,
+    evaluation_features: Optional[pd.DataFrame] = None,
+    evaluation_split_name: str = "test",
 ) -> TrainingArtifacts:
     config.ensure_output_dir()
 
-    X = features.drop(columns=["dastgah"])
-    y = features["dastgah"]
+    X_train, y_train = _split_features(features)
 
     pipeline = build_pipeline()
 
@@ -72,7 +92,7 @@ def train_classifier(
             scoring="f1_macro",
             n_jobs=-1,
         )
-        search.fit(X, y)
+        search.fit(X_train, y_train)
         pipeline = search.best_estimator_
     else:
         pipeline.set_params(
@@ -81,38 +101,55 @@ def train_classifier(
             classifier__kernel=config.kernel,
             classifier__probability=config.probability,
         )
-        pipeline.fit(X, y)
+        pipeline.fit(X_train, y_train)
 
-    predictions = pipeline.predict(X)
-    report = classification_report(y, predictions, output_dict=True)
-    label_order = np.unique(y)
-    confusion = confusion_matrix(y, predictions, labels=label_order)
+    evaluation_df = evaluation_features if evaluation_features is not None else features
+    X_eval, y_eval = _split_features(evaluation_df)
+    missing_columns = [col for col in X_train.columns if col not in X_eval.columns]
+    if missing_columns:
+        preview = ", ".join(missing_columns[:5])
+        raise KeyError(
+            "Evaluation features are missing columns produced during training: "
+            f"{preview}"
+        )
+    X_eval = X_eval.reindex(columns=X_train.columns)
+
+    predictions = pipeline.predict(X_eval)
+    report = classification_report(y_eval, predictions, output_dict=True)
+    label_order = np.unique(y_eval)
+    confusion = confusion_matrix(y_eval, predictions, labels=label_order)
+    evaluation = EvaluationResults(
+        split_name=evaluation_split_name,
+        report=report,
+        confusion=confusion,
+        label_order=label_order,
+    )
 
     model_path = config.output_dir / "dastgah_classifier.joblib"
     joblib.dump(pipeline, model_path)
 
     return TrainingArtifacts(
         pipeline=pipeline,
-        report=report,
-        confusion=confusion,
-        label_order=label_order,
         model_path=model_path,
+        evaluation=evaluation,
     )
 
 
 def save_report(artifacts: TrainingArtifacts) -> Path:
-    report_path = artifacts.model_path.with_name("training_report.csv")
-    report_df = pd.DataFrame(artifacts.report).T
+    filename = f"{artifacts.evaluation.split_name}_report.csv"
+    report_path = artifacts.model_path.with_name(filename)
+    report_df = pd.DataFrame(artifacts.evaluation.report).T
     report_df.to_csv(report_path)
     return report_path
 
 
 def save_confusion_matrix(artifacts: TrainingArtifacts) -> Path:
-    confusion_path = artifacts.model_path.with_name("confusion_matrix.csv")
+    filename = f"{artifacts.evaluation.split_name}_confusion_matrix.csv"
+    confusion_path = artifacts.model_path.with_name(filename)
     confusion_df = pd.DataFrame(
-        artifacts.confusion,
-        index=artifacts.label_order,
-        columns=artifacts.label_order,
+        artifacts.evaluation.confusion,
+        index=artifacts.evaluation.label_order,
+        columns=artifacts.evaluation.label_order,
     )
     confusion_df.to_csv(confusion_path)
     return confusion_path
